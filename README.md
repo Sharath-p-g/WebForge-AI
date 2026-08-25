@@ -1,97 +1,157 @@
 # WebForge AI
 
-WebForge AI is a client website-project workspace for a freelancing business. The current milestone provides client project creation, PostgreSQL persistence, and a project dashboard. AI workflows, research, proposal generation, and other product features will be introduced in later phases.
+WebForge AI is an AI-powered website generation platform that transforms client requirements into production-ready React websites.
 
-## Project structure
+Instead of simply generating website code, WebForge AI follows a complete automated workflow:
 
-```
-webforge-ai/
-├── frontend/  # React, TypeScript, Vite, and Tailwind CSS
-├── backend/   # Java, Spring Boot, Maven REST API
-└── README.md
-```
+Client Requirements
+        ↓
+AI Research
+        ↓
+Website Blueprint
+        ↓
+Website Specification
+        ↓
+React Website Generation
+        ↓
+Website Export
+        ↓
+Build Validation
+        ↓
+AI Automatic Repair
+        ↓
+BUILD_SUCCESS
+        ↓
+Live Website Preview
 
-## Frontend setup
+The platform is designed to help freelancers and development teams turn client requirements into functional, responsive websites with automated validation and repair.
 
-The frontend is a Vite React TypeScript application styled with Tailwind CSS.
+---
+
+## 🚀 Key Features
+
+- Client website-project management
+- PostgreSQL persistence
+- Project creation, editing, viewing and deletion
+- AI-powered company and website research
+- Automated website blueprint generation
+- Automated website specification generation
+- AI-powered React website generation
+- Vite-based generated projects
+- Automatic dependency and configuration handling
+- Production build validation
+- AI-powered automatic code repair
+- Generated website export
+- Live generated-website preview
+- SPA route fallback support
+- Static asset serving
+- Path traversal protection
+- Frontend and backend validation
+- Responsive website generation
+- Reusable React components
+- Automated handling of common generated-code issues
+
+---
+
+## 🔄 WebForge AI Workflow
+
+WebForge AI uses a multi-stage website-generation pipeline.
+
+### Step 1 — Client Requirements
+
+The user creates a project containing information such as:
+
+- Company name
+- Website
+- Industry
+- Location
+- Company description
+- Website goals
+- Target audience
+- Required pages
+- Required features
+- Reference websites
+- Competitor websites
+- Design preferences
+
+---
+
+### Step 2 — AI Research
+
+The platform analyzes the project requirements and performs AI-powered research to understand:
+
+- Company context
+- Industry
+- Target audience
+- Website requirements
+- Competitor positioning
+- Design direction
+- Content requirements
+
+---
+
+### Step 3 — Website Blueprint
+
+The AI converts the research into a structured website blueprint.
+
+The blueprint defines:
+
+- Website structure
+- Pages
+- Sections
+- Navigation
+- User journeys
+- Components
+- Content hierarchy
+- Design direction
+
+---
+
+### Step 4 — Website Specification
+
+The blueprint is converted into a detailed implementation specification.
+
+This provides the website generator with structured instructions for:
+
+- React components
+- Pages
+- Layouts
+- Styling
+- Interactions
+- Forms
+- Navigation
+- Responsive behavior
+- Content
+- Assets
+
+---
+
+### Step 5 — React Website Generation
+
+Gemini generates the complete React/Vite website.
+
+Generated projects contain:
+
+- React
+- TypeScript
+- Vite
+- CSS
+- Reusable components
+- Pages
+- Assets
+- Configuration files
+- Package dependencies
+
+The generated website is exported into a dedicated project directory.
+
+---
+
+### Step 6 — Build Validation
+
+WebForge AI automatically attempts to build the generated website.
+
+The generated project is validated using:
 
 ```bash
-cd frontend
 npm install
-npm run dev
-```
-
-Vite will print the local development URL (normally `http://localhost:5173`). To create a production build:
-
-```bash
 npm run build
-```
-
-## Backend setup
-
-The backend is a Spring Boot Maven application and requires Java 21 or newer plus a running PostgreSQL database. Set these environment variables before starting it:
-
-| Variable | Description |
-| --- | --- |
-| `DB_HOST` | PostgreSQL host, for example `localhost` |
-| `DB_PORT` | PostgreSQL port, commonly `5432` |
-| `DB_NAME` | Database name, for example `webforge_ai` |
-| `DB_USERNAME` | PostgreSQL username |
-| `DB_PASSWORD` | PostgreSQL password |
-
-`spring.jpa.hibernate.ddl-auto=update` creates and updates the local development schema automatically. Do not add database credentials to source control. The development frontend origin defaults to `http://localhost:5173`; set `CORS_ALLOWED_ORIGINS` only if a different local frontend origin is needed.
-
-```bash
-cd backend
-mvn spring-boot:run
-```
-
-The API is served at `http://localhost:8080`. To compile and run the test lifecycle:
-
-```bash
-mvn verify
-```
-
-## Running both applications
-
-Use two terminals:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-```bash
-cd backend
-mvn spring-boot:run
-```
-
-## Current functionality
-
-- A professional responsive client-project dashboard.
-- Create, retrieve, update, and delete client website projects through the Spring Boot API.
-- Project forms with frontend and backend validation plus tag inputs for pages, features, references, and competitors.
-- PostgreSQL storage with JPA-managed timestamps and project status.
-- Project detail pages with a disabled AI research action reserved for Step 3.
-- `GET /api/health`, which returns:
-
-```json
-{
-  "status": "ok",
-  "service": "webforge-ai"
-}
-```
-
-## API endpoints
-
-- `POST /api/projects`
-- `GET /api/projects`
-- `GET /api/projects/{id}`
-- `PUT /api/projects/{id}`
-- `DELETE /api/projects/{id}`
-- `GET /api/health`
-
-## Future development phases
-
-The next phase is Step 3 — AI Company Research Engine. Authentication, AI provider integration, web research, proposal/PDF generation, website generation, and deployment are not included in this milestone.
