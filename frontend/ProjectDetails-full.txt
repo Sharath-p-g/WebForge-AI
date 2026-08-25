@@ -1,0 +1,865 @@
+﻿import { useCallback, useEffect, useState } from 'react'
+import {
+  deleteProject,
+  generateBlueprint,
+  getBlueprint,
+  getProject,
+  getResearch,
+  startResearch,
+} from '../services/projectService'
+import type {
+  Blueprint,
+  Project,
+  Research,
+} from '../types/project'
+import { formatDateTime } from '../utils/formatters'
+import StatusBadge from './StatusBadge'
+
+interface ProjectDetailsProps {
+  id: number
+  onBack: () => void
+  onEdit: () => void
+  onDeleted: () => void
+}
+
+function DetailBlock({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div>
+      <dt className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+        {label}
+      </dt>
+
+      <dd className="mt-2 text-sm leading-6 text-slate-800">
+        {children}
+      </dd>
+    </div>
+  )
+}
+
+function ValueList({
+  values,
+  linkValues = false,
+}: {
+  values: string[]
+  linkValues?: boolean
+}) {
+  if (values.length === 0) {
+    return (
+      <p className="text-sm text-slate-500">
+        None added
+      </p>
+    )
+  }
+
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {values.map((value, index) => (
+        <li
+          key={`${value}-${index}`}
+          className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm text-slate-700"
+        >
+          {linkValues ? (
+            <a
+              href={value}
+              target="_blank"
+              rel="noreferrer"
+              className="break-all font-medium text-sky-700 hover:text-sky-900 hover:underline"
+            >
+              {value}
+            </a>
+          ) : (
+            value
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ContentSection({
+  title,
+  content,
+}: {
+  title: string
+  content: string
+}) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+      <h2 className="text-lg font-bold text-slate-950">
+        {title}
+      </h2>
+
+      <div className="mt-4 whitespace-pre-line text-sm leading-7 text-slate-700">
+        {content || 'No information was generated for this section.'}
+      </div>
+    </section>
+  )
+}
+
+function ResearchStatusBadge({
+  status,
+}: {
+  status: Research['status']
+}) {
+  const styles: Record<Research['status'], string> = {
+    PENDING:
+      'bg-amber-100 text-amber-800 border-amber-200',
+    IN_PROGRESS:
+      'bg-blue-100 text-blue-800 border-blue-200',
+    COMPLETED:
+      'bg-emerald-100 text-emerald-800 border-emerald-200',
+    FAILED:
+      'bg-rose-100 text-rose-800 border-rose-200',
+  }
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wide ${styles[status]}`}
+    >
+      {status.replace('_', ' ')}
+    </span>
+  )
+}
+
+function PipelineStep({
+  number,
+  title,
+  description,
+  status,
+  children,
+}: {
+  number: number
+  title: string
+  description: string
+  status: 'completed' | 'ready' | 'locked'
+  children?: React.ReactNode
+}) {
+  const statusStyles = {
+    completed:
+      'border-emerald-200 bg-emerald-50',
+    ready:
+      'border-sky-200 bg-sky-50',
+    locked:
+      'border-slate-200 bg-slate-50',
+  }
+
+  const badgeStyles = {
+    completed:
+      'bg-emerald-100 text-emerald-800',
+    ready:
+      'bg-sky-100 text-sky-800',
+    locked:
+      'bg-slate-200 text-slate-600',
+  }
+
+  const labels = {
+    completed: 'Completed',
+    ready: 'Ready',
+    locked: 'Locked',
+  }
+
+  return (
+    <div
+      className={`rounded-2xl border p-5 ${statusStyles[status]}`}
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${badgeStyles[status]}`}
+        >
+          {status === 'completed' ? 'âœ“' : number}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="text-base font-bold text-slate-950">
+              {title}
+            </h3>
+
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${badgeStyles[status]}`}
+            >
+              {labels[status]}
+            </span>
+          </div>
+
+          <p className="mt-1 text-sm text-slate-600">
+            {description}
+          </p>
+
+          {children && (
+            <div className="mt-4">
+              {children}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ProjectDetails({
+  id,
+  onBack,
+  onEdit,
+  onDeleted,
+}: ProjectDetailsProps) {
+  const [project, setProject] = useState<Project>()
+  const [research, setResearch] = useState<Research>()
+  const [blueprint, setBlueprint] = useState<Blueprint>()
+
+  const [error, setError] = useState('')
+  const [researchLoadError, setResearchLoadError] = useState('')
+  const [blueprintLoadError, setBlueprintLoadError] = useState('')
+
+  const [showDeleteConfirmation, setShowDeleteConfirmation] =
+    useState(false)
+
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+
+  const [isResearching, setIsResearching] = useState(false)
+  const [researchMessage, setResearchMessage] = useState('')
+  const [researchError, setResearchError] = useState('')
+
+  const [isGeneratingBlueprint, setIsGeneratingBlueprint] =
+    useState(false)
+
+  const [blueprintMessage, setBlueprintMessage] = useState('')
+  const [blueprintError, setBlueprintError] = useState('')
+
+  const loadProject = useCallback(async () => {
+    setError('')
+
+    try {
+      const loadedProject = await getProject(id)
+      setProject(loadedProject)
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Project could not be loaded.',
+      )
+    }
+  }, [id])
+
+  const loadResearch = useCallback(async () => {
+    setResearchLoadError('')
+
+    try {
+      const loadedResearch = await getResearch(id)
+      setResearch(loadedResearch)
+    } catch (requestError) {
+      setResearch(undefined)
+
+      setResearchLoadError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Research could not be loaded.',
+      )
+    }
+  }, [id])
+
+  const loadBlueprint = useCallback(async () => {
+    setBlueprintLoadError('')
+
+    try {
+      const loadedBlueprint = await getBlueprint(id)
+      setBlueprint(loadedBlueprint)
+    } catch (requestError) {
+      setBlueprint(undefined)
+
+      setBlueprintLoadError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Blueprint could not be loaded.',
+      )
+    }
+  }, [id])
+
+  useEffect(() => {
+    void loadProject()
+    void loadResearch()
+    void loadBlueprint()
+  }, [
+    loadProject,
+    loadResearch,
+    loadBlueprint,
+  ])
+
+  const handleStartResearch = async () => {
+    setResearchMessage('')
+    setResearchError('')
+    setIsResearching(true)
+
+    try {
+      const response = await startResearch(id)
+
+      setResearchMessage(response.message)
+
+      await Promise.all([
+        loadProject(),
+        loadResearch(),
+      ])
+    } catch (requestError) {
+      setResearchError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'The research request could not be started.',
+      )
+    } finally {
+      setIsResearching(false)
+    }
+  }
+
+  const handleGenerateBlueprint = async () => {
+    setBlueprintMessage('')
+    setBlueprintError('')
+    setIsGeneratingBlueprint(true)
+
+    try {
+      const response = await generateBlueprint(id)
+
+      setBlueprintMessage(response.message)
+
+      await Promise.all([
+        loadProject(),
+        loadBlueprint(),
+      ])
+    } catch (requestError) {
+      setBlueprintError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'The blueprint could not be generated.',
+      )
+    } finally {
+      setIsGeneratingBlueprint(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    setDeleteError('')
+    setIsDeleting(true)
+
+    try {
+      await deleteProject(id)
+      onDeleted()
+    } catch (requestError) {
+      setDeleteError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'The project could not be deleted.',
+      )
+
+      setIsDeleting(false)
+    }
+  }
+
+  if (error) {
+    return (
+      <main className="mx-auto max-w-7xl px-5 py-14 sm:px-8">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900">
+          <h1 className="text-xl font-bold">
+            Project could not be loaded
+          </h1>
+
+          <p className="mt-2 text-sm">
+            {error}
+          </p>
+
+          <div className="mt-5 flex gap-3">
+            <button
+              type="button"
+              onClick={() => void loadProject()}
+              className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800"
+            >
+              Try again
+            </button>
+
+            <button
+              type="button"
+              onClick={onBack}
+              className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold"
+            >
+              Back to projects
+            </button>
+          </div>
+        </div>
+      </main>
+    )
+  }
+
+  if (!project) {
+    return (
+      <main className="mx-auto max-w-7xl px-5 py-14 text-center text-slate-600 sm:px-8">
+        Loading project...
+      </main>
+    )
+  }
+
+  const researchCompleted =
+    research?.status === 'COMPLETED'
+
+  const blueprintCompleted =
+    Boolean(blueprint)
+
+  return (
+    <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-14">
+
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
+        <div>
+          <button
+            type="button"
+            onClick={onBack}
+            className="mb-5 text-sm font-semibold text-sky-700 hover:text-sky-900"
+          >
+            â† Back to projects
+          </button>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-black tracking-tight text-slate-950">
+              {project.companyName}
+            </h1>
+
+            <StatusBadge status={project.status} />
+          </div>
+
+          <p className="mt-2 text-sm text-slate-500">
+            Project #{project.id}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={onEdit}
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+          >
+            Edit project
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowDeleteConfirmation(true)}
+            className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+
+      {/* Project information */}
+      <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        <h2 className="text-xl font-bold text-slate-950">
+          Project information
+        </h2>
+
+        <dl className="mt-6 grid gap-7 md:grid-cols-2">
+          <DetailBlock label="Company">
+            {project.companyName}
+          </DetailBlock>
+
+          <DetailBlock label="Industry">
+            {project.industry}
+          </DetailBlock>
+
+          <DetailBlock label="Location">
+            {project.location}
+          </DetailBlock>
+
+          <DetailBlock label="Website">
+            {project.companyWebsite ? (
+              <a
+                href={project.companyWebsite}
+                target="_blank"
+                rel="noreferrer"
+                className="break-all font-medium text-sky-700 hover:underline"
+              >
+                {project.companyWebsite}
+              </a>
+            ) : (
+              'Not provided'
+            )}
+          </DetailBlock>
+
+          <DetailBlock label="Description">
+            {project.companyDescription || 'Not provided'}
+          </DetailBlock>
+
+          <DetailBlock label="Website goal">
+            {project.websiteGoal}
+          </DetailBlock>
+
+          <DetailBlock label="Target audience">
+            {project.targetAudience}
+          </DetailBlock>
+
+          <DetailBlock label="Design preferences">
+            {project.designPreferences || 'Not provided'}
+          </DetailBlock>
+
+          <DetailBlock label="Required pages">
+            <ValueList values={project.requiredPages ?? []} />
+          </DetailBlock>
+
+          <DetailBlock label="Required features">
+            <ValueList values={project.requiredFeatures ?? []} />
+          </DetailBlock>
+
+          <DetailBlock label="Reference websites">
+            <ValueList
+              values={project.referenceWebsites ?? []}
+              linkValues
+            />
+          </DetailBlock>
+
+          <DetailBlock label="Competitor websites">
+            <ValueList
+              values={project.competitorWebsites ?? []}
+              linkValues
+            />
+          </DetailBlock>
+
+          <DetailBlock label="Created">
+            {formatDateTime(project.createdAt)}
+          </DetailBlock>
+
+          <DetailBlock label="Last updated">
+            {formatDateTime(project.updatedAt)}
+          </DetailBlock>
+        </dl>
+      </section>
+
+      {/* AI workflow */}
+      <section className="mt-8">
+        <div className="mb-5">
+          <p className="text-xs font-bold uppercase tracking-[0.15em] text-sky-700">
+            AI website workflow
+          </p>
+
+          <h2 className="mt-1 text-2xl font-black text-slate-950">
+            Research â†’ Blueprint â†’ Website
+          </h2>
+
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
+            Build the website planning pipeline one stage at a time.
+            Research provides the foundation for the website blueprint.
+          </p>
+        </div>
+
+        <div className="space-y-4">
+
+          {/* Research */}
+          <PipelineStep
+            number={1}
+            title="AI Research"
+            description="Analyze the company, audience, market, competitors and website strategy."
+            status={researchCompleted ? 'completed' : 'ready'}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              {research && (
+                <ResearchStatusBadge status={research.status} />
+              )}
+
+              {!researchCompleted && (
+                <button
+                  type="button"
+                  onClick={() => void handleStartResearch()}
+                  disabled={isResearching}
+                  className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isResearching
+                    ? 'Researching...'
+                    : 'Start AI Research'}
+                </button>
+              )}
+            </div>
+
+            {researchMessage && (
+              <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                {researchMessage}
+              </p>
+            )}
+
+            {researchError && (
+              <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                {researchError}
+              </p>
+            )}
+
+            {researchLoadError && !research && (
+              <p className="mt-3 text-sm text-amber-700">
+                {researchLoadError}
+              </p>
+            )}
+          </PipelineStep>
+
+          {/* Blueprint */}
+          <PipelineStep
+            number={2}
+            title="Website Blueprint"
+            description="Convert the research into the website architecture, design system, pages and components."
+            status={
+              blueprintCompleted
+                ? 'completed'
+                : researchCompleted
+                  ? 'ready'
+                  : 'locked'
+            }
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              {blueprintCompleted ? (
+                <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-emerald-800">
+                  Blueprint generated
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateBlueprint()}
+                  disabled={
+                    isGeneratingBlueprint ||
+                    !researchCompleted
+                  }
+                  className="rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isGeneratingBlueprint
+                    ? 'Generating Blueprint...'
+                    : 'Generate Blueprint'}
+                </button>
+              )}
+            </div>
+
+            {!researchCompleted && !blueprintCompleted && (
+              <p className="mt-3 text-xs text-slate-500">
+                Complete AI research before generating the blueprint.
+              </p>
+            )}
+
+            {blueprintMessage && (
+              <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                {blueprintMessage}
+              </p>
+            )}
+
+            {blueprintError && (
+              <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                {blueprintError}
+              </p>
+            )}
+
+            {blueprintLoadError && !blueprint && (
+              <p className="mt-3 text-sm text-slate-500">
+                No blueprint is currently available.
+              </p>
+            )}
+          </PipelineStep>
+
+          {/* Specification */}
+          <PipelineStep
+            number={3}
+            title="Website Specification"
+            description="Turn the blueprint into a detailed implementation specification."
+            status={blueprintCompleted ? 'ready' : 'locked'}
+          >
+            <p className="text-xs text-slate-500">
+              Specification generation will be connected in the next
+              pipeline stage.
+            </p>
+          </PipelineStep>
+
+          {/* Website */}
+          <PipelineStep
+            number={4}
+            title="Website Generation"
+            description="Generate the complete React + TypeScript website from the specification."
+            status="locked"
+          >
+            <p className="text-xs text-slate-500">
+              Waiting for the website specification.
+            </p>
+          </PipelineStep>
+
+          {/* Validation */}
+          <PipelineStep
+            number={5}
+            title="Build & Validation"
+            description="Build the generated website and automatically validate the result."
+            status="locked"
+          >
+            <p className="text-xs text-slate-500">
+              Waiting for website generation.
+            </p>
+          </PipelineStep>
+
+        </div>
+      </section>
+
+      {/* Research results */}
+      {research && research.status === 'COMPLETED' && (
+        <section className="mt-10">
+          <div className="mb-5">
+            <p className="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">
+              Research output
+            </p>
+
+            <h2 className="mt-1 text-2xl font-black text-slate-950">
+              AI Research
+            </h2>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <ContentSection
+              title="Company overview"
+              content={research.companyOverview}
+            />
+
+            <ContentSection
+              title="Products and services"
+              content={research.productsAndServices}
+            />
+
+            <ContentSection
+              title="Target market"
+              content={research.targetMarket}
+            />
+
+            <ContentSection
+              title="Competitors"
+              content={research.competitors}
+            />
+
+            <ContentSection
+              title="Positioning"
+              content={research.positioning}
+            />
+
+            <ContentSection
+              title="Design insights"
+              content={research.designInsights}
+            />
+
+            <div className="lg:col-span-2">
+              <ContentSection
+                title="Research summary"
+                content={research.researchSummary}
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Blueprint results */}
+      {blueprint && (
+        <section className="mt-10">
+          <div className="mb-5">
+            <p className="text-xs font-bold uppercase tracking-[0.15em] text-violet-700">
+              Website planning output
+            </p>
+
+            <h2 className="mt-1 text-2xl font-black text-slate-950">
+              Website Blueprint
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-600">
+              Generated architecture and design plan for this project.
+            </p>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <ContentSection
+              title="Design system"
+              content={blueprint.designSystem}
+            />
+
+            <ContentSection
+              title="Site architecture"
+              content={blueprint.siteArchitecture}
+            />
+
+            <ContentSection
+              title="Page structure"
+              content={blueprint.pageStructure}
+            />
+
+            <ContentSection
+              title="Components"
+              content={blueprint.components}
+            />
+
+            <ContentSection
+              title="Responsive strategy"
+              content={blueprint.responsiveStrategy}
+            />
+
+            <ContentSection
+              title="Functional requirements"
+              content={blueprint.functionalRequirements}
+            />
+
+            <ContentSection
+              title="Content strategy"
+              content={blueprint.contentStrategy}
+            />
+
+            <ContentSection
+              title="Blueprint summary"
+              content={blueprint.blueprintSummary}
+            />
+          </div>
+        </section>
+      )}
+
+      {/* Delete confirmation */}
+      {showDeleteConfirmation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-5">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h2 className="text-xl font-bold text-slate-950">
+              Delete project?
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              This will permanently delete this project and its
+              associated planning data.
+            </p>
+
+            {deleteError && (
+              <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                {deleteError}
+              </p>
+            )}
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirmation(false)}
+                disabled={isDeleting}
+                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                disabled={isDeleting}
+                className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isDeleting
+                  ? 'Deleting...'
+                  : 'Delete project'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  )
+}
+
+export default ProjectDetails

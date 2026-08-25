@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useState } from 'react'
+import { deleteProject, getProject } from '../services/projectService'
+import type { Project } from '../types/project'
+import { formatDateTime } from '../utils/formatters'
+import StatusBadge from './StatusBadge'
+
+interface ProjectDetailsProps {
+  id: number
+  onBack: () => void
+  onEdit: () => void
+  onDeleted: () => void
+}
+
+function DetailBlock({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div><dt className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">{label}</dt><dd className="mt-2 text-sm leading-6 text-slate-800">{children}</dd></div>
+}
+
+function ValueList({ values, linkValues = false }: { values: string[]; linkValues?: boolean }) {
+  if (values.length === 0) return <p className="text-sm text-slate-500">None added</p>
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {values.map((value) => (
+        <li key={value} className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm text-slate-700">
+          {linkValues ? <a href={value} target="_blank" rel="noreferrer" className="break-all font-medium text-sky-700 hover:text-sky-900 hover:underline">{value}</a> : value}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ProjectDetails({ id, onBack, onEdit, onDeleted }: ProjectDetailsProps) {
+  const [project, setProject] = useState<Project>()
+  const [error, setError] = useState('')
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+
+  const loadProject = useCallback(async () => {
+    setError('')
+    setProject(undefined)
+    try {
+      setProject(await getProject(id))
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Project could not be loaded.')
+    }
+  }, [id])
+
+  useEffect(() => {
+    void loadProject()
+  }, [loadProject])
+
+  const handleDelete = async () => {
+    setDeleteError('')
+    setIsDeleting(true)
+    try {
+      await deleteProject(id)
+      onDeleted()
+    } catch (requestError) {
+      setDeleteError(requestError instanceof Error ? requestError.message : 'The project could not be deleted.')
+      setIsDeleting(false)
+    }
+  }
+
+  if (error) {
+    return (
+      <main className="mx-auto max-w-7xl px-5 py-14 sm:px-8">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900"><h1 className="text-xl font-bold">Project could not be loaded</h1><p className="mt-2 text-sm">{error}</p><div className="mt-5 flex gap-3"><button type="button" onClick={() => void loadProject()} className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800">Try again</button><button type="button" onClick={onBack} className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-semibold">Back to projects</button></div></div>
+      </main>
+    )
+  }
+
+  if (!project) return <main className="mx-auto max-w-7xl px-5 py-14 text-center text-slate-600 sm:px-8">Loading project...</main>
+
+  return (
+    <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-14">
+      <button type="button" onClick={onBack} className="text-sm font-semibold text-sky-700 hover:text-sky-900">← Back to projects</button>
+      <div className="mt-6 flex flex-col gap-6 border-b border-slate-200 pb-8 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-3"><p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">Client project</p><StatusBadge status={project.status} /></div>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{project.companyName}</h1>
+          <p className="mt-2 text-base text-slate-600">{project.industry} <span className="px-1 text-slate-300">•</span> {project.location}</p>
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <button type="button" onClick={onEdit} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Edit Project</button>
+          <button type="button" onClick={() => { setDeleteError(''); setShowDeleteConfirmation(true) }} className="rounded-lg border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50">Delete Project</button>
+        </div>
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><h2 className="text-lg font-bold">Company information</h2><dl className="mt-6 grid gap-6 sm:grid-cols-2"><DetailBlock label="Company name">{project.companyName}</DetailBlock><DetailBlock label="Industry">{project.industry}</DetailBlock><DetailBlock label="Location">{project.location}</DetailBlock><DetailBlock label="Company description">{project.companyDescription || 'Not provided'}</DetailBlock></dl></section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><h2 className="text-lg font-bold">Website information</h2><dl className="mt-6"><DetailBlock label="Company website">{project.companyWebsite ? <a href={project.companyWebsite} target="_blank" rel="noreferrer" className="break-all font-medium text-sky-700 hover:text-sky-900 hover:underline">{project.companyWebsite}</a> : 'Not provided'}</DetailBlock></dl></section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><h2 className="text-lg font-bold">Website requirements</h2><dl className="mt-6 grid gap-6"><DetailBlock label="Website goal">{project.websiteGoal}</DetailBlock><DetailBlock label="Target audience">{project.targetAudience}</DetailBlock><DetailBlock label="Design preferences">{project.designPreferences || 'Not provided'}</DetailBlock></dl></section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><h2 className="text-lg font-bold">Required pages</h2><div className="mt-5"><ValueList values={project.requiredPages} /></div></section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><h2 className="text-lg font-bold">Required features</h2><div className="mt-5"><ValueList values={project.requiredFeatures} /></div></section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><h2 className="text-lg font-bold">References</h2><div className="mt-6 grid gap-6"><div><h3 className="text-sm font-semibold text-slate-700">Reference websites</h3><div className="mt-3"><ValueList values={project.referenceWebsites} linkValues /></div></div><div><h3 className="text-sm font-semibold text-slate-700">Competitor websites</h3><div className="mt-3"><ValueList values={project.competitorWebsites} linkValues /></div></div></div></section>
+        </div>
+        <aside className="space-y-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-sm font-bold uppercase tracking-[0.12em] text-slate-500">Project status</h2><div className="mt-4"><StatusBadge status={project.status} /></div><dl className="mt-6 space-y-4"><DetailBlock label="Created">{formatDateTime(project.createdAt)}</DetailBlock><DetailBlock label="Last updated">{formatDateTime(project.updatedAt)}</DetailBlock></dl></section>
+          <section className="rounded-2xl border border-sky-100 bg-sky-50 p-5"><p className="text-sm font-bold text-sky-950">Research workspace</p><p className="mt-2 text-sm leading-6 text-sky-800">AI company research will be available in the next development step.</p><button type="button" disabled className="mt-5 w-full cursor-not-allowed rounded-lg bg-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600">Start AI Research <span className="block text-xs font-medium">Coming in Step 3</span></button></section>
+        </aside>
+      </div>
+
+      {showDeleteConfirmation && (
+        <div className="fixed inset-0 z-20 grid place-items-center bg-slate-950/40 p-5" role="presentation">
+          <section role="dialog" aria-modal="true" aria-labelledby="delete-dialog-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h2 id="delete-dialog-title" className="text-xl font-bold text-slate-950">Delete this project?</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">This action cannot be undone. All saved client requirements for this project will be removed.</p>
+            {deleteError && <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{deleteError}</p>}
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" disabled={isDeleting} onClick={() => setShowDeleteConfirmation(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60">Cancel</button><button type="button" disabled={isDeleting} onClick={() => void handleDelete()} className="rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60">{isDeleting ? 'Deleting project...' : 'Delete Project'}</button></div>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}
+
+export default ProjectDetails
